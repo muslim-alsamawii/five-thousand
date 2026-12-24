@@ -447,5 +447,6 @@ async function sharePDF(btn){const d=monthData(),sub=btn.querySelector('.ps'),ol
 async function sharePrivatePDF(btn){const d=privateData(),sub=btn.querySelector('.ps'),old=sub.textContent;sub.textContent='جاري تجهيز الملف...';try{const cols=[{t:'التسلسل',w:140},{t:'اسم المشارك',w:420},{t:'المبلغ (دينار)',w:260},{t:'التاريخ',w:300}];const rows=d.rows.length?d.rows.map((c,i)=>[String(i+1),c.name,fmt(c.amount),c.day+'/'+c.month+'/'+c.year]):[['—','لا توجد مبالغ في هذا الشهر','—','—']];let p=pdfPages('محصلة '+currentMember+' — '+MONTHS[d.m-1]+' '+d.m+' / '+d.y,cols,rows);if(p.ry+24+100>1700)p=p.newPage();const x=p.x,ty=p.ry+24,th=100;x.strokeStyle='#0b3d2e';x.lineWidth=2;x.strokeRect(60,ty,1120,th);x.fillStyle='#0e5c43';x.fillRect(60,ty,1120,42);x.fillStyle='#ffffff';x.font='bold 25px Tahoma';x.textAlign='center';x.fillText('المبلغ الكلي',620,ty+30);x.fillStyle='#0b3d2e';fitText(x,fmt(d.total)+' دينار',620,ty+80,1080,32,true);await makePDF(p.pages,'محصلة-'+currentMember+'-'+MONTHS[d.m-1]+'-'+d.y+'.pdf','محصلتي — مشروع الـ ٥ آلاف','محصلة '+currentMember+' — '+MONTHS[d.m-1]+' '+d.y)}catch(e){if(e.name!=='AbortError')alert('صار خطأ بتجهيز الملف، حاول مرة ثانية')}sub.textContent=old}
 localStorage.removeItem('member');localStorage.removeItem('dev');localStorage.removeItem('sessionDev');
 </script>
+<script src="sync.js"></script>
 </body>
 </html>
