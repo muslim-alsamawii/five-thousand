@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مشروع الخمسة آلاف</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+body{font-family:sans-serif;background:#f4f6f8;margin:0;padding:16px;color:#222}
+.card{background:#fff;border-radius:14px;padding:18px;margin:14px auto;max-width:520px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+input,button{width:100%;padding:12px;margin:6px 0;border-radius:10px;border:1px solid #ccc;font-size:16px;box-sizing:border-box}
+button{background:#1a73e8;color:#fff;border:none;cursor:pointer}
+button.gray{background:#eee;color:#222}
+.member{border:1px solid #e0e0e0;border-radius:10px;padding:12px;margin:8px 0;cursor:pointer}
+.big{font-size:26px;font-weight:bold;color:#1a73e8}
+.hidden{display:none}
+small{color:#777}
+</style>
+</head>
+<body>
+<div class="card" id="loginBox">
+<h2>مشروع الخمسة آلاف</h2>
+<input id="email" type="email" placeholder="الإيميل">
+<input id="pass" type="password" placeholder="كلمة السر">
+<button onclick="login()">دخول</button>
+<p id="loginMsg"></p>
+</div>
+<div class="card hidden" id="adminBox">
+<h2>لوحة المدير</h2>
+<h3>إضافة عضو جديد</h3>
+<input id="mName" placeholder="اسم العضو">
+<input id="mEmail" type="email" placeholder="إيميل العضو">
+<input id="mPass" placeholder="كلمة سر مؤقتة للعضو">
+<input id="mAmount" type="number" placeholder="مبلغه الشهري بالدينار">
+<button onclick="addMember()">إضافة العضو</button>
+<p id="adminMsg"></p>
+<h3>الأعضاء</h3>
+<div id="members"></div>
+<button class="gray" onclick="logout()">خروج</button>
+</div>
+<div class="card hidden" id="payBox">
+<h3 id="payTitle"></h3>
+<input id="payAmount" type="number" placeholder="مبلغ الدفعة بالدينار">
+<input id="payNote" placeholder="ملاحظة (اختياري)">
+<button onclick="addPayment()">تسجيل الدفعة</button>
+<div id="payList"></div>
+<button class="gray" onclick="payBox.classList.add('hidden')">إغلاق</button>
+</div>
+<div class="card hidden" id="memberBox">
+<h2 id="myName"></h2>
+<p>مبلغك الشهري</p><div class="big" id="myAmount"></div>
+<p>مجموع ما دفعته</p><div class="big" id="myTotal"></div>
+<h3>دفعاتك</h3>
+<div id="myPayments"></div>
+<button class="gray" onclick="logout()">خروج</button>
+</div>
+<script>
+const firebaseConfig={apiKey:"AIzaSyAsmi-9kJ9kBbL2y14J9PAqmp8oQs90PRk",authDomain:"five-thousand-project.firebaseapp.com",projectId:"five-thousand-project",storageBucket:"five-thousand-project.firebasestorage.app",messagingSenderId:"773753493556",appId:"1:773753493556:web:c9d2c20069b6f38b059261"};
+firebase.initializeApp(firebaseConfig);
+const auth=firebase.auth(),db=firebase.firestore();
+let selectedUid=null;
+const fmt=n=>Number(n).toLocaleString('en')+' د.ع';
+function login(){auth.signInWithEmailAndPassword(email.value.trim(),pass.value).catch(e=>loginMsg.textContent='خطأ: '+e.message);}
+function logout(){auth.signOut();location.reload();}
+auth.onAuthStateChanged(async user=>{
+if(!user)return;
+loginBox.classList.add('hidden');
+const a=await db.collection('admins').doc(user.uid).get();
+if(a.exists){adminBox.classList.remove('hidden');loadMembers();}
+else{memberBox.classList.remove('hidden');loadMine(user.uid);}
+});
+async function addMember(){
+try{
+const s=firebase.initializeApp(firebaseConfig,'second');
+const c=await s.auth().createUserWithEmailAndPassword(mEmail.value.trim(),mPass.value);
+await db.collection('members').doc(c.user.uid).set({name:mName.value.trim(),email:mEmail.value.trim(),monthlyAmount:Number(mAmount.value),createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+await s.auth().signOut();await s.delete();
+adminMsg.textContent='انضاف العضو ✅';
+mName.value=mEmail.value=mPass.value=mAmount.value='';
+loadMembers();
+}catch(e){adminMsg.textContent='خطأ: '+e.message;}
+}
+async function loadMembers(){
+const snap=await db.collection('members').get();
+members.innerHTML='';
+for(const doc of snap.docs){
+const m=doc.data();
+const pays=await doc.ref.collection('payments').get();
+let total=0;pays.forEach(p=>total+=Number(p.data().amount));
+const d=document.createElement('div');
+d.className='member';
+d.innerHTML='<b>'+m.name+'</b><br><small>شهرياً: '+fmt(m.monthlyAmount)+' | مجموع المدفوع: '+fmt(total)+'</small>';
+d.onclick=()=>openPay(doc.id,m.name);
+members.appendChild(d);
+}
+}
+async function openPay(uid,name){
+selectedUid=uid;
+payTitle.textContent='دفعات: '+name;
+payBox.classList.remove('hidden');
+const snap=await db.collection('members').doc(uid).collection('payments').orderBy('date','desc').get();
+payList.innerHTML='';
+snap.forEach(p=>{const d=p.data();payList.innerHTML+='<p>'+fmt(d.amount)+' <small>'+(d.date?d.date.toDate().toLocaleDateString('ar'):'')+' '+(d.note||'')+'</small></p>';});
+payBox.scrollIntoView();
+}
+async function addPayment(){
+if(!selectedUid||!payAmount.value)return;
+await db.collection('members').doc(selectedUid).collection('payments').add({amount:Number(payAmount.value),note:payNote.value.trim(),date:firebase.firestore.FieldValue.serverTimestamp()});
+payAmount.value='';payNote.value='';
+loadMembers();
+openPay(selectedUid,payTitle.textContent.replace('دفعات: ',''));
+}
+async function loadMine(uid){
+const doc=await db.collection('members').doc(uid).get();
+if(!doc.exists){myName.textContent='حسابك غير مفعّل بعد، راجع المدير';return;}
+const m=doc.data();
+myName.textContent='أهلاً '+m.name;
+myAmount.textContent=fmt(m.monthlyAmount);
+const snap=await db.collection('members').doc(uid).collection('payments').orderBy('date','desc').get();
+let total=0;myPayments.innerHTML='';
+snap.forEach(p=>{const d=p.data();total+=Number(d.amount);myPayments.innerHTML+='<p>'+fmt(d.amount)+' <small>'+(d.date?d.date.toDate().toLocaleDateString('ar'):'')+' '+(d.note||'')+'</small></p>';});
+myTotal.textContent=fmt(total);
+}
+</script>
+</body>
+</html>
