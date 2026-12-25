@@ -267,6 +267,19 @@ function startListeners(){
       origSave();redraw();
     });
 }
+function commitChunks(writes){
+  var chain=Promise.resolve();
+  for(var i=0;i<writes.length;i+=400){
+    (function(slice){
+      chain=chain.then(function(){
+        var batch=db.batch();
+        slice.forEach(function(w){batch.set(w[0],w[1])});
+        return batch.commit();
+      });
+    })(writes.slice(i,i+400));
+  }
+  return chain;
+}
 function migrate(){
   return db.collection('state').get().then(function(snap){
     var st=null;
@@ -283,27 +296,27 @@ function migrate(){
       try{st=JSON.parse(localStorage.getItem('appState1'))}catch(e){}
     }
     if(!st||!st.MY_PARTICIPANTS){alert('ما لقيت بيانات قديمة للنقل');return}
-    var batch=db.batch();
+    var writes=[];
     Object.keys(st.MEMBERS||{}).forEach(function(name){
       var email=NAME_EMAIL[name]||'';
-      batch.set(db.collection('members').doc(email||('m-'+name)),
-        {name:name,email:email,archived:false});
+      writes.push([db.collection('members').doc(email||('m-'+name)),
+        {name:name,email:email,archived:false}]);
     });
     Object.keys(st.ARCHIVED_MEMBERS||{}).forEach(function(name){
       var email=NAME_EMAIL[name]||'';
-      batch.set(db.collection('members').doc(email||('m-'+name)),
-        {name:name,email:email,archived:true});
+      writes.push([db.collection('members').doc(email||('m-'+name)),
+        {name:name,email:email,archived:true}]);
     });
     (st.MY_PARTICIPANTS||[]).forEach(function(p){
-      batch.set(db.collection('participants').doc(),strip(p))});
+      writes.push([db.collection('participants').doc(),strip(p)])});
     (st.CONTRIBUTIONS||[]).forEach(function(c){
-      batch.set(db.collection('contributions').doc(),strip(c))});
+      writes.push([db.collection('contributions').doc(),strip(c)])});
     (st.EXPENSES||[]).forEach(function(e){
-      batch.set(db.collection('expenses').doc(),strip(e))});
+      writes.push([db.collection('expenses').doc(),strip(e)])});
     (st.LOG||[]).forEach(function(l,i){
       var d=strip(l);d.createdAt=Date.now()-i*1000;d.by=DEV_EMAIL;
-      batch.set(db.collection('log').doc(),d)});
-    return batch.commit().then(function(){
+      writes.push([db.collection('log').doc(),d])});
+    return commitChunks(writes).then(function(){
       var jobs=Object.keys(st.MEMBERS||{}).filter(function(n){
         return NAME_EMAIL[n]&&st.MEMBERS[n];
       }).map(function(n){return setPin(NAME_EMAIL[n],String(st.MEMBERS[n]))});
@@ -328,7 +341,8 @@ load('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js')
     db.collection('members').limit(1).get().then(function(snap){
       if(snap.empty&&window.IS_DEV)return migrate();
       if(snap.empty)alert('النظام الجديد بعده ما تجهز، انتظر المطوّر يفتحه أول مرة');
-    }).then(function(){ready=true;startListeners()});
+    }).then(function(){ready=true;startListeners()})
+    .catch(function(e){alert('صار خطأ بالنقل: '+e.message);ready=true;startListeners()});
   });
   document.getElementById('sy-b').onclick=function(){
     var e=document.getElementById('sy-e').value.trim(),
