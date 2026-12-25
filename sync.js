@@ -281,7 +281,7 @@ function commitChunks(writes){
   return chain;
 }
 function migrate(){
-  return db.collection('state').get().then(function(snap){
+  return db.collection('appState').get().then(function(snap){
     var st=null;
     snap.forEach(function(d){
       var data=d.data();
@@ -338,7 +338,7 @@ load('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js')
     window.MY_EMAIL=u.email;
     window.IS_DEV=(u.email===DEV_EMAIL);
     window.MY_NAME=EMAIL_NAME[u.email]||'';
-    db.collection('members').limit(1).get().then(function(snap){
+    db.collection('participants').limit(1).get().then(function(snap){
       if(snap.empty&&window.IS_DEV)return migrate();
       if(snap.empty)alert('النظام الجديد بعده ما تجهز، انتظر المطوّر يفتحه أول مرة');
     }).then(function(){ready=true;startListeners()})
