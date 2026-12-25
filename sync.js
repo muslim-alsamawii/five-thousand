@@ -320,10 +320,19 @@ function migrate(){
       var jobs=Object.keys(st.MEMBERS||{}).filter(function(n){
         return NAME_EMAIL[n]&&st.MEMBERS[n];
       }).map(function(n){return setPin(NAME_EMAIL[n],String(st.MEMBERS[n]))});
-      var pin=prompt('اختر رمز المطوّر الجديد (٤ أرقام على الأقل)');
-      if(pin&&pin.length>=4)jobs.push(setPin(DEV_EMAIL,pin));
       return Promise.all(jobs);
     }).then(function(){alert('تم نقل البيانات للنظام الجديد ✅')});
+  });
+}
+function ensureDevPin(){
+  if(!window.IS_DEV)return Promise.resolve();
+  return db.collection('pins').doc(DEV_EMAIL).get().then(function(d){
+    if(d.exists)return;
+    var pin=prompt('اختر رمز المطوّر الجديد (٤ أرقام على الأقل)');
+    if(pin&&pin.trim().length>=4)
+      return setPin(DEV_EMAIL,pin.trim()).then(function(){
+        alert('تم حفظ رمز المطوّر ✅')});
+    alert('ما انحفظ رمز، راح أطلب منك مرة ثانية من تفتح التطبيق');
   });
 }
 
@@ -341,8 +350,9 @@ load('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js')
     db.collection('participants').limit(1).get().then(function(snap){
       if(snap.empty&&window.IS_DEV)return migrate();
       if(snap.empty)alert('النظام الجديد بعده ما تجهز، انتظر المطوّر يفتحه أول مرة');
-    }).then(function(){ready=true;startListeners()})
-    .catch(function(e){alert('صار خطأ بالنقل: '+e.message);ready=true;startListeners()});
+    }).then(ensureDevPin)
+    .then(function(){ready=true;startListeners()})
+    .catch(function(e){alert('صار خطأ: '+e.message);ready=true;startListeners()});
   });
   document.getElementById('sy-b').onclick=function(){
     var e=document.getElementById('sy-e').value.trim(),
